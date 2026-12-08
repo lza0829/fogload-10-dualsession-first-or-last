@@ -1,0 +1,13 @@
+{
+  "nn": "10",
+  "stem": "10-dualsession-first-or-last",
+  "arms": [
+    "session_first_wins",
+    "session_last_wins"
+  ],
+  "labels": {
+    "session_first_wins": "先会话锁",
+    "session_last_wins": "后会话盖"
+  },
+  "fixture": "dualsess"
+}
