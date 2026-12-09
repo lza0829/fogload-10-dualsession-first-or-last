@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 
 from engine.paths import BIN_DIR, EXPECTED_DIR
 from engine.present import table, view
+from engine.authority import authority_line, current_authority
 
 # 样本元数据：观测用白话说明；真正明文在 expected/ 且仅合取/动态路径使用
 SAMPLES: List[Dict[str, Any]] = [
@@ -53,19 +54,35 @@ def get_sample(sample_id: str) -> dict:
 
 def list_samples_view() -> dict:
     rows = []
+    authority_lines = []
     for s in SAMPLES:
         b = BIN_DIR / s["binary"]
+        auth = current_authority(s["id"])
+        if auth["has_current"]:
+            current_cell = f"会话 {auth['session_id']} / 指纹 {auth['payload_fp']}"
+            authority_lines.append(f"{s['name']}：" + authority_line(s["id"]))
+        else:
+            current_cell = "尚无交付"
+            authority_lines.append(f"{s['name']}：" + authority_line(s["id"]))
         rows.append(
             [
                 s["name"],
                 s["id"],
                 "已编译" if b.is_file() else "待编译",
                 s["obfuscation"],
+                current_cell,
             ]
         )
-    return view(
+    out = view(
         "样本目录",
         f"共 {len(SAMPLES)} 份混淆样本，静态路径看不到明文。",
-        lines=[f"{s['name']}：{s['blurb']}" for s in SAMPLES],
-        table_data=table(["名称", "编号", "二进制", "混淆手法"], rows),
+        lines=[f"{s['name']}：{s['blurb']}" for s in SAMPLES] + authority_lines,
+        table_data=table(["名称", "编号", "二进制", "混淆手法", "当前正文归属"], rows),
     )
+    # 单样本场景（观测页默认 alpha）给一个统一权威字段，便于三处对拍
+    if SAMPLES:
+        auth = current_authority(SAMPLES[0]["id"])
+        out["active_arm"] = auth["active_arm"]
+        out["authority_session"] = auth["session_id"]
+        out["authority_fp"] = auth["payload_fp"]
+    return out

@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from engine.catalog import SAMPLES, get_sample, list_samples_view
+from engine.authority import crosscheck
 from engine.dynamic_trace import run_dynamic
 from engine.fail_compare import compare_paths
 from engine.keypoint import compare_keypoints
@@ -23,6 +24,7 @@ from engine.static_scan import scan_sample
 from harness.suite import run_suite
 from engine.dial_store import read_dial, write_dial, topic
 from engine.policy_runtime import surface_ready
+from engine.session_ledger import shared_view
 
 app = FastAPI(title="雾载", version="0.1.0")
 app.add_middleware(
@@ -136,6 +138,45 @@ def api_contrast(sample_id: str = Query("alpha")):
     except KeyError as exc:
         raise HTTPException(404, "样本不存在") from exc
     return ui_only(compare_paths(sample_id))
+
+
+@app.get("/api/authority")
+def api_authority(sample_id: str = Query("alpha")):
+    """三处对拍：目录摘要、还原区、关键点表必须指同一份当前正文。"""
+    try:
+        get_sample(sample_id)
+    except KeyError as exc:
+        raise HTTPException(404, "样本不存在") from exc
+    # 先把本次抽取跑完（提交落定），再在共享读区间内组三处视图，保证读到同一刻 current
+    dyn = run_dynamic(sample_id)
+    with shared_view(sample_id):
+        catalog_view = list_samples_view()
+        rec = recover(sample_id, dynamic=dyn)
+        keys = compare_keypoints(sample_id, dynamic=dyn)
+        verdict = crosscheck(sample_id, catalog=catalog_view, recover=rec, keypoints=keys)
+    auth = verdict["authority"]
+    if not auth["has_current"]:
+        summary = "尚无会话交付当前正文，三处统一显示空权威。"
+    elif verdict["aligned"]:
+        summary = (
+            f"三处一致：当前正文均指会话 {auth['session_id']}"
+            f"（{auth['order_word']}，指纹 {auth['payload_fp']}）"
+        )
+    else:
+        summary = "对拍失败：三处未指同一份当前正文！"
+    lines = [
+        f"{name} → 会话 {sid or '无'} / 指纹 {fp or '无'}"
+        for name, (sid, fp) in verdict["spots"].items()
+    ]
+    return ui_only(
+        {
+            "title": "权威对拍",
+            "summary": summary,
+            "lines": lines,
+            "table": {"headers": ["观测处", "会话", "正文指纹", "对拍"], "rows": verdict["rows"]},
+            "ok": verdict["aligned"],
+        }
+    )
 
 
 

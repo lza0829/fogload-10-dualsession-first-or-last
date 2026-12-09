@@ -9,10 +9,10 @@ from engine.present import lines_of, table, view
 from engine.static_scan import scan_sample
 
 
-def compare_paths(sample_id: str) -> dict:
+def compare_paths(sample_id: str, dynamic: dict | None = None) -> dict:
     meta = get_sample(sample_id)
     static = scan_sample(sample_id)
-    dyn = run_dynamic(sample_id)
+    dyn = dynamic if dynamic is not None else run_dynamic(sample_id)
     rec = recover(sample_id, dynamic=dyn)
 
     static_fail = bool(static.get("static_failed"))

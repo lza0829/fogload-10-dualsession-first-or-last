@@ -43,7 +43,9 @@ def apply_to_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     out["policy_ready"] = ok
     out["policy_reason"] = reason
     if not ok:
-        out["ok"] = False
+        # 不动业务 ok：单会话怎么交就怎么交；未选裁决只是没有当前归属
+        out["policy_applied"] = False
+        out["active_arm"] = None
         return out
     arm = read_dial().get("arm")
     mod = importlib.import_module(f"engine.policies.{arm}.handler")

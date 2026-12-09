@@ -22,6 +22,7 @@ const NAV = [
   ["/memslice", "内存切片"],
   ["/suite", "抽取合取"],
   ["/dial", "裁决选择"],
+  ["/authority", "权威对拍"],
   ["/contrast", "失败对照"],
 ];
 
@@ -244,6 +245,7 @@ export default function App() {
           <Route path="/memslice" element={<SamplePage endpoint="/api/memslice" title="内存切片" />} />
           <Route path="/suite" element={<SuitePage />} />
           <Route path="/dial" element={<DialPage />} />
+          <Route path="/authority" element={<SamplePage endpoint="/api/authority" title="权威对拍" />} />
           <Route path="/contrast" element={<SamplePage endpoint="/api/contrast" title="失败对照" />} />
         </Routes>
       </Shell>

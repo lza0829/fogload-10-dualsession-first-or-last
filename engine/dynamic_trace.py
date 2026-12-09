@@ -50,6 +50,60 @@ def run_dynamic(sample_id: str) -> dict:
     env["FOGLOAD_TRACE"] = str(trace_path)
 
     started = time.time()
+    if os.environ.get("FOGLOAD_FORCE_MIDCUT"):
+        # 中途截断：只留下半段迹（无 PAYLOAD/KEYPOINT），会话到不了可交付态
+        try:
+            proc = subprocess.Popen([str(binary)], cwd=str(RUNS_DIR), env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            time.sleep(0.05)
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                stdout, stderr = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                stdout, stderr = proc.communicate()
+        except Exception as exc:  # noqa: BLE001
+            return view("动态调试迹", f"{meta['name']} 中途截断异常：{exc}", lines=["未产生可交付会话"])
+        elapsed_ms = round((time.time() - started) * 1000, 2)
+        events: List[str] = []
+        hex_rows = []
+        if trace_path.is_file():
+            for line in trace_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("EVENT "):
+                    events.append(line[6:])
+                elif line.startswith("HEX "):
+                    hx = line[4:].strip()
+                    hex_rows.append([events[-1] if events else "-", hx[:48] + ("…" if len(hx) > 48 else "")])
+        summary = (
+            f"{meta['name']} 会话在抽取途中被截断，退出码 {proc.returncode}，耗时 {elapsed_ms} ms；"
+            f"仅捕获阶段 {len(events)} 个，荷载未出现，不进入当前正文裁决"
+        )
+        out = view(
+            "动态调试迹",
+            summary,
+            lines=lines_of(
+                f"运行编号 {run_id}（中途截断）",
+                f"标准输出：{(stdout or '').strip() or '（空）'}",
+                "该会话不可交付，台账 current 保持不变。",
+            ),
+            table_data=table(["阶段", "内存片十六进制摘录"], hex_rows or [["（无）", "-"]]),
+        )
+        out.update(
+            {
+                "ok": False,
+                "sample_id": sample_id,
+                "run_id": run_id,
+                "trace_path": str(trace_path),
+                "payload": "",
+                "keypoints": [],
+                "events": events,
+                "elapsed_ms": elapsed_ms,
+                "midcut": True,
+            }
+        )
+        return out
+
     proc = subprocess.run(
         [str(binary)],
         capture_output=True,
@@ -103,6 +157,12 @@ def run_dynamic(sample_id: str) -> dict:
             "keypoints": keypoints,
             "events": events,
             "elapsed_ms": elapsed_ms,
+            "midcut": False,
         }
     )
+    # 会话跑到可交付态：立即按当前裁决臂抢/锁当前正文；裁决面未就绪则只保留单会话结果
+    if ok:
+        from engine.policy_runtime import apply_to_bundle
+
+        out = apply_to_bundle(out)
     return out

@@ -1,0 +1,10 @@
+# 运行产物与本地状态，不入库
+data/runs/
+data/session_ledger/
+data/dial.json
+__pycache__/
+*.pyc
+
+# 前端依赖与构建产物
+node_modules/
+dist/
